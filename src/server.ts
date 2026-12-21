@@ -9,6 +9,6 @@ connectDB()
     app.listen(port, () => console.log(`Server running on port ${port}`));
   })
   .catch((err) => {
-    console.error("DB connection failed:", err);
+    console.error("Server failed to start:", err);
     process.exit(1);
   });
