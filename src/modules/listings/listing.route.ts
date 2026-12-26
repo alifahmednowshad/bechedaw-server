@@ -11,6 +11,7 @@ publicListingRouter.get("/:id", c.getListingById);
 export const sellerListingRouter = Router();
 sellerListingRouter.use(verifyToken, requireApprovedSeller);
 sellerListingRouter.get("/", c.getMyListings);
+sellerListingRouter.get("/:id", c.getMyListingById);
 sellerListingRouter.post("/", c.createListing);
 sellerListingRouter.patch("/:id", c.updateMyListing);
 sellerListingRouter.delete("/:id", c.deleteMyListing);
