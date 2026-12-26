@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import mongoose from "mongoose";
 import { z } from "zod";
 import { ListingModel } from "./listing.model";
+import { notify } from "../notifications/notification.service";
 import "../categories/category.model";
 import "../users/user.model";
 
@@ -120,13 +121,30 @@ export const getMyListings = async (req: Request, res: Response) => {
   res.json({ data });
 };
 
+export const getMyListingById = async (req: Request, res: Response) => {
+  const id = String(req.params.id);
+  if (!mongoose.isValidObjectId(id)) {
+    return res.status(404).json({ message: "Listing not found" });
+  }
+  const data = await ListingModel.findOne({
+    _id: id,
+    sellerId: req.user!.id,
+  }).lean();
+  if (!data) return res.status(404).json({ message: "Listing not found" });
+  res.json({ data });
+};
+
 export const updateMyListing = async (req: Request, res: Response) => {
+  const id = String(req.params.id);
+  if (!mongoose.isValidObjectId(id)) {
+    return res.status(404).json({ message: "Listing not found" });
+  }
   const parsed = listingSchema.partial().safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ message: parsed.error.issues[0].message });
   }
   const listing = await ListingModel.findOne({
-    _id: String(req.params.id),
+    _id: id,
     sellerId: req.user!.id,
   });
   if (!listing) return res.status(404).json({ message: "Listing not found" });
@@ -139,8 +157,12 @@ export const updateMyListing = async (req: Request, res: Response) => {
 };
 
 export const deleteMyListing = async (req: Request, res: Response) => {
+  const id = String(req.params.id);
+  if (!mongoose.isValidObjectId(id)) {
+    return res.status(404).json({ message: "Listing not found" });
+  }
   const listing = await ListingModel.findOne({
-    _id: String(req.params.id),
+    _id: id,
     sellerId: req.user!.id,
   });
   if (!listing) return res.status(404).json({ message: "Listing not found" });
@@ -167,6 +189,10 @@ export const adminGetListings = async (req: Request, res: Response) => {
 };
 
 export const adminSetStatus = async (req: Request, res: Response) => {
+  const id = String(req.params.id);
+  if (!mongoose.isValidObjectId(id)) {
+    return res.status(404).json({ message: "Listing not found" });
+  }
   const parsed = z
     .object({ status: z.enum(["approved", "rejected"]) })
     .safeParse(req.body);
@@ -175,17 +201,32 @@ export const adminSetStatus = async (req: Request, res: Response) => {
       .status(400)
       .json({ message: "Status must be approved or rejected" });
   }
-  const data = await ListingModel.findByIdAndUpdate(
-    String(req.params.id),
-    { status: parsed.data.status },
-    { new: true },
+  const listing = await ListingModel.findById(id);
+  if (!listing) return res.status(404).json({ message: "Listing not found" });
+  if (listing.status === "sold") {
+    return res
+      .status(409)
+      .json({ message: "Sold listings cannot be reviewed" });
+  }
+
+  listing.status = parsed.data.status;
+  await listing.save();
+
+  await notify(
+    listing.sellerId,
+    parsed.data.status === "approved" ? "Listing approved" : "Listing rejected",
+    `Your listing "${listing.title}" was ${parsed.data.status}.`,
+    "/dashboard/seller/listings",
   );
-  if (!data) return res.status(404).json({ message: "Listing not found" });
-  res.json({ data });
+  res.json({ data: listing });
 };
 
 export const adminToggleFeatured = async (req: Request, res: Response) => {
-  const listing = await ListingModel.findById(String(req.params.id));
+  const id = String(req.params.id);
+  if (!mongoose.isValidObjectId(id)) {
+    return res.status(404).json({ message: "Listing not found" });
+  }
+  const listing = await ListingModel.findById(id);
   if (!listing) return res.status(404).json({ message: "Listing not found" });
   listing.isFeatured = !listing.isFeatured;
   await listing.save();
@@ -193,7 +234,11 @@ export const adminToggleFeatured = async (req: Request, res: Response) => {
 };
 
 export const adminDeleteListing = async (req: Request, res: Response) => {
-  const data = await ListingModel.findByIdAndDelete(String(req.params.id));
+  const id = String(req.params.id);
+  if (!mongoose.isValidObjectId(id)) {
+    return res.status(404).json({ message: "Listing not found" });
+  }
+  const data = await ListingModel.findByIdAndDelete(id);
   if (!data) return res.status(404).json({ message: "Listing not found" });
   res.json({ message: "Listing removed" });
 };
